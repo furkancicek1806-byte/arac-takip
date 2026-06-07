@@ -1,0 +1,563 @@
+bash
+
+cat > /mnt/user-data/outputs/index.html << 'HTMLEOF'
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Araç Takip">
+<meta name="theme-color" content="#ffffff">
+<title>Araç Takip</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f5f7;min-height:100vh;max-width:430px;margin:0 auto}
+.screen{display:none;min-height:100vh}
+.screen.active{display:block}
+
+/* LOGIN */
+.login-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:32px 24px}
+.login-logo{font-size:48px;margin-bottom:12px}
+.login-title{font-size:24px;font-weight:700;color:#1d1d1f;margin-bottom:4px}
+.login-sub{font-size:14px;color:#86868b;margin-bottom:32px;text-align:center}
+.code-input{width:100%;padding:14px 16px;border-radius:12px;border:1.5px solid #e0e0e0;font-size:18px;text-align:center;letter-spacing:4px;text-transform:uppercase;outline:none;margin-bottom:12px;background:#fff}
+.code-input:focus{border-color:#007aff}
+.btn-primary{width:100%;padding:14px;border-radius:12px;background:#007aff;color:#fff;font-size:16px;font-weight:600;border:none;cursor:pointer;margin-bottom:12px}
+.btn-primary:active{opacity:0.85}
+.btn-secondary{width:100%;padding:14px;border-radius:12px;background:#f0f0f5;color:#1d1d1f;font-size:16px;font-weight:500;border:none;cursor:pointer}
+.btn-secondary:active{background:#e0e0e8}
+.divider{color:#86868b;font-size:13px;margin:8px 0;text-align:center}
+.error-msg{color:#ff3b30;font-size:13px;text-align:center;margin-top:8px;min-height:20px}
+
+/* SETUP */
+.setup-wrap{padding:32px 24px;min-height:100vh}
+.setup-title{font-size:22px;font-weight:700;color:#1d1d1f;margin-bottom:6px}
+.setup-sub{font-size:14px;color:#86868b;margin-bottom:24px}
+.form-group{margin-bottom:16px}
+.form-label{font-size:13px;font-weight:500;color:#86868b;margin-bottom:6px;display:block}
+.form-input{width:100%;padding:12px 14px;border-radius:10px;border:1.5px solid #e0e0e0;font-size:15px;outline:none;background:#fff}
+.form-input:focus{border-color:#007aff}
+.members-list{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.member-row{display:flex;gap:8px;align-items:center}
+.member-row .form-input{flex:1;margin:0}
+.btn-remove{background:#ff3b30;color:#fff;border:none;border-radius:8px;width:36px;height:36px;font-size:18px;cursor:pointer;flex-shrink:0}
+.btn-add-member{background:#f0f0f5;border:none;border-radius:10px;padding:10px;font-size:14px;color:#007aff;font-weight:500;cursor:pointer;width:100%;margin-bottom:16px}
+.cars-section{margin-bottom:20px}
+.car-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.car-row .form-input{flex:1}
+.color-pick{width:36px;height:36px;border-radius:8px;border:1.5px solid #e0e0e0;cursor:pointer;padding:2px}
+.code-display{background:#e8f4ff;border-radius:12px;padding:16px;text-align:center;margin-bottom:16px}
+.code-big{font-size:32px;font-weight:800;letter-spacing:6px;color:#007aff}
+.code-hint{font-size:13px;color:#86868b;margin-top:4px}
+
+/* HEADER */
+.header{background:#fff;border-bottom:1px solid #f0f0f0;padding:12px 16px 0;position:sticky;top:0;z-index:10}
+.header-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.family-name{font-size:17px;font-weight:700;color:#1d1d1f}
+.user-badge{display:flex;align-items:center;gap:6px;background:#f0f0f5;border-radius:20px;padding:6px 12px;cursor:pointer;font-size:13px;font-weight:500;color:#1d1d1f}
+.user-dot{width:8px;height:8px;border-radius:50%;background:#34c759}
+.tabs{display:flex}
+.tab{flex:1;text-align:center;padding:10px 0 12px;font-size:13px;font-weight:500;color:#86868b;cursor:pointer;border-bottom:2px solid transparent}
+.tab.active{color:#007aff;border-bottom-color:#007aff}
+
+/* CONTENT */
+.content{padding:16px}
+.cars-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
+.car-card{background:#fff;border-radius:16px;padding:16px 12px;text-align:center;cursor:pointer;position:relative;border:1.5px solid #f0f0f0;transition:transform 0.1s}
+.car-card:active{transform:scale(0.97)}
+.car-card.taken{border-color:var(--car-color)}
+.car-svg{width:64px;height:40px;margin:0 auto 10px}
+.car-name{font-size:15px;font-weight:600;color:#1d1d1f;margin-bottom:3px}
+.car-status{font-size:12px;font-weight:500}
+.car-status.free{color:#34c759}
+.car-status.busy{color:#ff3b30}
+.car-taken-by{font-size:12px;color:#86868b;margin-top:4px}
+.car-eta{font-size:11px;color:#86868b}
+.status-dot{position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%}
+.status-dot.free{background:#34c759}
+.status-dot.busy{background:#ff3b30}
+
+.section-label{font-size:13px;font-weight:600;color:#86868b;margin-bottom:10px;letter-spacing:0.02em}
+.activity-list{display:flex;flex-direction:column;gap:8px}
+.activity-item{background:#fff;border-radius:12px;padding:12px;display:flex;align-items:center;gap:10px}
+.act-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.act-info{flex:1}
+.act-main{font-size:14px;color:#1d1d1f;font-weight:500}
+.act-time{font-size:12px;color:#86868b;margin-top:2px}
+.act-badge{font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px}
+.act-badge.took{background:#fff0f0;color:#ff3b30}
+.act-badge.returned{background:#f0fff4;color:#34c759}
+
+/* FUEL */
+.fuel-totals{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.fuel-total-card{background:#fff;border-radius:12px;padding:12px;text-align:center}
+.fuel-total-label{font-size:12px;color:#86868b;margin-bottom:4px}
+.fuel-total-amount{font-size:20px;font-weight:700}
+.add-btn{position:fixed;bottom:24px;right:24px;width:52px;height:52px;border-radius:50%;background:#007aff;color:#fff;font-size:28px;border:none;cursor:pointer;box-shadow:0 4px 16px rgba(0,122,255,0.35);display:flex;align-items:center;justify-content:center;z-index:20}
+.fuel-item{background:#fff;border-radius:12px;padding:12px;display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.fuel-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.fuel-info{flex:1}
+.fuel-car{font-size:14px;font-weight:600;color:#1d1d1f}
+.fuel-detail{font-size:12px;color:#86868b;margin-top:2px}
+.fuel-amount{font-size:16px;font-weight:700;color:#1d1d1f}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.modal{background:#fff;border-radius:20px 20px 0 0;padding:24px;width:100%;max-width:430px;max-height:85vh;overflow-y:auto}
+.modal-title{font-size:18px;font-weight:700;color:#1d1d1f;margin-bottom:16px}
+.modal-car-name{font-size:15px;font-weight:600;margin-bottom:12px;padding:12px;border-radius:10px;background:#f5f5f7;text-align:center}
+.info-box{background:#f5f5f7;border-radius:10px;padding:12px;margin-bottom:16px;font-size:14px;color:#1d1d1f;line-height:1.6}
+.btn-return{width:100%;padding:14px;border-radius:12px;background:#34c759;color:#fff;font-size:16px;font-weight:600;border:none;cursor:pointer;margin-bottom:8px}
+.btn-cancel{width:100%;padding:14px;border-radius:12px;background:#f0f0f5;color:#1d1d1f;font-size:16px;font-weight:500;border:none;cursor:pointer}
+.user-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.user-opt{padding:14px 8px;border-radius:12px;border:1.5px solid #e0e0e0;text-align:center;cursor:pointer;font-size:14px;font-weight:500;color:#1d1d1f;transition:all 0.15s}
+.user-opt:active{transform:scale(0.97)}
+.user-opt.selected{border-color:#007aff;background:#e8f4ff;color:#007aff}
+.user-avatar{width:36px;height:36px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;background:#e8f4ff;color:#007aff}
+
+/* NOTIFICATION */
+.toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:10px 20px;border-radius:20px;font-size:14px;font-weight:500;z-index:100;opacity:0;transition:opacity 0.3s;pointer-events:none;white-space:nowrap;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+.empty{text-align:center;padding:40px 16px;color:#86868b;font-size:15px}
+.empty-icon{font-size:40px;margin-bottom:10px}
+
+.select-input{width:100%;padding:12px 14px;border-radius:10px;border:1.5px solid #e0e0e0;font-size:15px;outline:none;background:#fff;cursor:pointer}
+.select-input:focus{border-color:#007aff}
+</style>
+</head>
+<body>
+
+<!-- GİRİŞ EKRANI -->
+<div class="screen active" id="screen-login">
+  <div class="login-wrap">
+    <div class="login-logo">🚗</div>
+    <div class="login-title">Araç Takip</div>
+    <div class="login-sub">Aile araç yönetim uygulaması</div>
+    <input class="code-input" id="code-input" placeholder="AİLE KODU" maxlength="6">
+    <button class="btn-primary" onclick="enterWithCode()">Giriş Yap</button>
+    <div class="divider">— veya —</div>
+    <button class="btn-secondary" onclick="showScreen('screen-setup')">Yeni Aile Oluştur</button>
+    <div class="error-msg" id="login-error"></div>
+  </div>
+</div>
+
+<!-- KURULUM EKRANI -->
+<div class="screen" id="screen-setup">
+  <div class="setup-wrap">
+    <div class="setup-title">Aile Oluştur</div>
+    <div class="setup-sub">Tek seferlik kurulum — 2 dakika sürer</div>
+    <div class="form-group">
+      <label class="form-label">Aile / Grup Adı</label>
+      <input class="form-input" id="family-name" placeholder="örn. Yılmaz Ailesi">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Üyeler</label>
+      <div class="members-list" id="members-list">
+        <div class="member-row"><input class="form-input" placeholder="İsim" value=""><button class="btn-remove" onclick="removeMember(this)">×</button></div>
+        <div class="member-row"><input class="form-input" placeholder="İsim" value=""><button class="btn-remove" onclick="removeMember(this)">×</button></div>
+      </div>
+      <button class="btn-add-member" onclick="addMember()">+ Üye Ekle</button>
+    </div>
+    <div class="form-group cars-section">
+      <label class="form-label">Araçlar</label>
+      <div id="cars-list">
+        <div class="car-row"><input class="form-input" placeholder="Araç adı" value=""><input type="color" class="color-pick" value="#378ADD"><button class="btn-remove" onclick="removeCar(this)">×</button></div>
+        <div class="car-row"><input class="form-input" placeholder="Araç adı" value=""><input type="color" class="color-pick" value="#639922"><button class="btn-remove" onclick="removeCar(this)">×</button></div>
+      </div>
+      <button class="btn-add-member" onclick="addCar()">+ Araç Ekle</button>
+    </div>
+    <button class="btn-primary" onclick="createFamily()">Aile Oluştur →</button>
+    <div style="height:8px"></div>
+    <button class="btn-secondary" onclick="showScreen('screen-login')">← Geri</button>
+    <div class="error-msg" id="setup-error"></div>
+  </div>
+</div>
+
+<!-- KOD EKRANI -->
+<div class="screen" id="screen-code">
+  <div class="setup-wrap" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh">
+    <div style="font-size:48px;margin-bottom:16px">🎉</div>
+    <div class="setup-title" style="text-align:center">Aile Oluşturuldu!</div>
+    <div class="setup-sub" style="text-align:center;margin-bottom:24px">Bu kodu aile üyelerinizle paylaşın</div>
+    <div class="code-display" style="width:100%">
+      <div class="code-big" id="family-code-display">------</div>
+      <div class="code-hint">Giriş ekranında bu kodu girin</div>
+    </div>
+    <button class="btn-primary" onclick="goToUserSelect()">Devam Et →</button>
+  </div>
+</div>
+
+<!-- KULLANICI SEÇİM EKRANI -->
+<div class="screen" id="screen-userselect">
+  <div class="setup-wrap" style="display:flex;flex-direction:column;justify-content:center;min-height:100vh">
+    <div style="font-size:36px;text-align:center;margin-bottom:12px">👋</div>
+    <div class="setup-title" style="text-align:center;margin-bottom:4px">Merhaba!</div>
+    <div class="setup-sub" style="text-align:center;margin-bottom:24px">Sen kimsin?</div>
+    <div class="user-grid" id="user-select-grid"></div>
+  </div>
+</div>
+
+<!-- ANA EKRAN -->
+<div class="screen" id="screen-main">
+  <div class="header">
+    <div class="header-top">
+      <div class="family-name" id="header-family-name">Aile</div>
+      <div class="user-badge" onclick="changeUser()">
+        <div class="user-dot"></div>
+        <span id="header-username">—</span>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('home',this)">Ana Sayfa</div>
+      <div class="tab" onclick="switchTab('history',this)">Geçmiş</div>
+      <div class="tab" onclick="switchTab('fuel',this)">Yakıt</div>
+    </div>
+  </div>
+
+  <div id="tab-home" class="content">
+    <div class="cars-grid" id="cars-grid"></div>
+    <div class="section-label">Son Aktiviteler</div>
+    <div class="activity-list" id="activity-list"></div>
+  </div>
+
+  <div id="tab-history" class="content" style="display:none">
+    <div class="section-label">Kullanım Geçmişi</div>
+    <div class="activity-list" id="history-list"></div>
+  </div>
+
+  <div id="tab-fuel" class="content" style="display:none">
+    <div class="fuel-totals" id="fuel-totals"></div>
+    <div class="section-label">Yakıt Kayıtları</div>
+    <div id="fuel-list"></div>
+    <button class="add-btn" onclick="openFuelModal()">+</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="modal-container"></div>
+
+<script>
+const SUPABASE_URL = 'https://oknibtsedprudhyxdfjl.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9rbmlidHNlZHBydWRoeXhkZmpsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NTEzOTEsImV4cCI6MjA5NjQyNzM5MX0.Sp7rsGIEBaFa6g41E618tFFcWez1dQOYA7e82VykW78';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let state = { family: null, members: [], cars: [], currentUser: null };
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+function closeModal() { document.getElementById('modal-container').innerHTML = ''; }
+
+// --- GİRİŞ ---
+async function enterWithCode() {
+  const code = document.getElementById('code-input').value.trim().toUpperCase();
+  if (!code) return;
+  document.getElementById('login-error').textContent = '';
+  const { data: fam } = await sb.from('families').select('*').eq('code', code).single();
+  if (!fam) { document.getElementById('login-error').textContent = 'Kod bulunamadı, tekrar dene.'; return; }
+  state.family = fam;
+  const { data: members } = await sb.from('users').select('*').eq('family_id', fam.id);
+  state.members = members || [];
+  const { data: cars } = await sb.from('cars').select('*').eq('family_id', fam.id);
+  state.cars = cars || [];
+  const saved = localStorage.getItem('arac_user_' + fam.id);
+  if (saved) { state.currentUser = saved; loadMain(); }
+  else showUserSelect();
+}
+
+// --- KURULUM ---
+function addMember() {
+  const list = document.getElementById('members-list');
+  const row = document.createElement('div');
+  row.className = 'member-row';
+  row.innerHTML = '<input class="form-input" placeholder="İsim"><button class="btn-remove" onclick="removeMember(this)">×</button>';
+  list.appendChild(row);
+}
+function removeMember(btn) { btn.parentElement.remove(); }
+function addCar() {
+  const list = document.getElementById('cars-list');
+  const row = document.createElement('div');
+  row.className = 'car-row';
+  row.innerHTML = '<input class="form-input" placeholder="Araç adı"><input type="color" class="color-pick" value="#888888"><button class="btn-remove" onclick="removeCar(this)">×</button>';
+  list.appendChild(row);
+}
+function removeCar(btn) { btn.parentElement.remove(); }
+
+async function createFamily() {
+  const name = document.getElementById('family-name').value.trim();
+  if (!name) { document.getElementById('setup-error').textContent = 'Aile adı gerekli.'; return; }
+  const memberInputs = document.querySelectorAll('#members-list .form-input');
+  const members = [...memberInputs].map(i => i.value.trim()).filter(Boolean);
+  if (members.length < 1) { document.getElementById('setup-error').textContent = 'En az 1 üye ekle.'; return; }
+  const carRows = document.querySelectorAll('#cars-list .car-row');
+  const cars = [...carRows].map(r => ({ name: r.querySelector('.form-input').value.trim(), color: r.querySelector('.color-pick').value })).filter(c => c.name);
+  if (cars.length < 1) { document.getElementById('setup-error').textContent = 'En az 1 araç ekle.'; return; }
+  const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+  const { data: fam, error } = await sb.from('families').insert({ name, code }).select().single();
+  if (error) { document.getElementById('setup-error').textContent = 'Hata oluştu, tekrar dene.'; return; }
+  await sb.from('users').insert(members.map(n => ({ family_id: fam.id, name: n })));
+  await sb.from('cars').insert(cars.map(c => ({ family_id: fam.id, name: c.name, color: c.color })));
+  state.family = fam;
+  document.getElementById('family-code-display').textContent = code;
+  showScreen('screen-code');
+}
+
+async function goToUserSelect() {
+  const { data: members } = await sb.from('users').select('*').eq('family_id', state.family.id);
+  state.members = members || [];
+  const { data: cars } = await sb.from('cars').select('*').eq('family_id', state.family.id);
+  state.cars = cars || [];
+  showUserSelect();
+}
+
+// --- KULLANICI SEÇİM ---
+function showUserSelect() {
+  const grid = document.getElementById('user-select-grid');
+  grid.innerHTML = state.members.map(m => `
+    <div class="user-opt" onclick="selectUser('${m.name}')">
+      <div class="user-avatar">${m.name[0]}</div>
+      ${m.name}
+    </div>`).join('');
+  showScreen('screen-userselect');
+}
+
+function selectUser(name) {
+  state.currentUser = name;
+  localStorage.setItem('arac_user_' + state.family.id, name);
+  loadMain();
+}
+
+function changeUser() {
+  localStorage.removeItem('arac_user_' + state.family.id);
+  showUserSelect();
+}
+
+// --- ANA EKRAN ---
+async function loadMain() {
+  document.getElementById('header-family-name').textContent = state.family.name;
+  document.getElementById('header-username').textContent = state.currentUser;
+  showScreen('screen-main');
+  await refreshCars();
+  await renderActivity();
+}
+
+async function refreshCars() {
+  const { data } = await sb.from('cars').select('*').eq('family_id', state.family.id);
+  state.cars = data || [];
+  renderCars();
+}
+
+function renderCars() {
+  const grid = document.getElementById('cars-grid');
+  grid.innerHTML = state.cars.map(car => {
+    const taken = car.taken;
+    return `
+    <div class="car-card ${taken ? 'taken' : ''}" style="--car-color:${car.color}" onclick="openCarModal('${car.id}')">
+      <div class="status-dot ${taken ? 'busy' : 'free'}"></div>
+      <div class="car-svg">${carSVG(car.color, taken)}</div>
+      <div class="car-name">${car.name}</div>
+      <div class="car-status ${taken ? 'busy' : 'free'}">${taken ? 'Kullanımda' : 'Müsait'}</div>
+      ${taken ? `<div class="car-taken-by">${car.taken_by}</div>${car.eta ? `<div class="car-eta">Tahmini: ${car.eta}</div>` : ''}` : ''}
+    </div>`;
+  }).join('');
+}
+
+function carSVG(color, taken) {
+  const op = taken ? '1' : '0.5';
+  return `<svg viewBox="0 0 64 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect x="4" y="18" width="56" height="16" rx="4" fill="${color}" opacity="0.2"/>
+    <path d="M8 18 L16 7 L48 7 L56 18" stroke="${color}" stroke-width="2" fill="${color}" fill-opacity="0.3" stroke-linejoin="round"/>
+    <rect x="4" y="18" width="56" height="14" rx="4" fill="${color}" opacity="${op}"/>
+    <circle cx="14" cy="30" r="5" fill="${color}" stroke="white" stroke-width="1.5"/>
+    <circle cx="14" cy="30" r="2.5" fill="white" opacity="0.7"/>
+    <circle cx="50" cy="30" r="5" fill="${color}" stroke="white" stroke-width="1.5"/>
+    <circle cx="50" cy="30" r="2.5" fill="white" opacity="0.7"/>
+    <rect x="18" y="9" width="11" height="7" rx="1.5" fill="white" opacity="0.5"/>
+    <rect x="32" y="9" width="13" height="7" rx="1.5" fill="white" opacity="0.5"/>
+  </svg>`;
+}
+
+// --- ARAÇ MODAL ---
+async function openCarModal(carId) {
+  const car = state.cars.find(c => c.id === carId);
+  if (!car) return;
+  const m = document.getElementById('modal-container');
+  if (car.taken) {
+    m.innerHTML = `
+      <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+        <div class="modal">
+          <div class="modal-title">${car.name}</div>
+          <div class="info-box">
+            <b>${car.taken_by}</b> bu aracı kullanıyor.<br>
+            ${car.taken_at ? 'Alınış: ' + new Date(car.taken_at).toLocaleString('tr-TR', {hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}) : ''}
+            ${car.eta ? '<br>Tahmini bırakış: <b>' + car.eta + '</b>' : ''}
+          </div>
+          ${car.taken_by === state.currentUser ? `<button class="btn-return" onclick="returnCar('${car.id}')">✓ Arabayı Bıraktım</button>` : ''}
+          <button class="btn-cancel" onclick="closeModal()">Kapat</button>
+        </div>
+      </div>`;
+  } else {
+    m.innerHTML = `
+      <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+        <div class="modal">
+          <div class="modal-title">${car.name} — Al</div>
+          <div class="form-group">
+            <label class="form-label">Tahmini bırakış saati (isteğe bağlı)</label>
+            <input type="time" class="form-input" id="eta-input">
+          </div>
+          <button class="btn-primary" onclick="takeCar('${car.id}')">Arabayı Aldım</button>
+          <div style="height:8px"></div>
+          <button class="btn-cancel" onclick="closeModal()">İptal</button>
+        </div>
+      </div>`;
+  }
+}
+
+async function takeCar(carId) {
+  const eta = document.getElementById('eta-input')?.value || null;
+  const car = state.cars.find(c => c.id === carId);
+  await sb.from('cars').update({ taken: true, taken_by: state.currentUser, taken_at: new Date().toISOString(), eta }).eq('id', carId);
+  await sb.from('activity_log').insert({ family_id: state.family.id, car_id: carId, car_name: car.name, user_name: state.currentUser, action: 'aldı' });
+  closeModal();
+  toast(`${car.name} alındı 🚗`);
+  await refreshCars();
+  await renderActivity();
+}
+
+async function returnCar(carId) {
+  const car = state.cars.find(c => c.id === carId);
+  await sb.from('cars').update({ taken: false, taken_by: null, taken_at: null, eta: null }).eq('id', carId);
+  await sb.from('activity_log').insert({ family_id: state.family.id, car_id: carId, car_name: car.name, user_name: state.currentUser, action: 'bıraktı' });
+  closeModal();
+  toast(`${car.name} bırakıldı ✅`);
+  await refreshCars();
+  await renderActivity();
+}
+
+// --- AKTİVİTE ---
+async function renderActivity() {
+  const { data } = await sb.from('activity_log').select('*').eq('family_id', state.family.id).order('created_at', { ascending: false }).limit(5);
+  const el = document.getElementById('activity-list');
+  if (!data?.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">📋</div>Henüz kayıt yok</div>'; return; }
+  el.innerHTML = data.map(a => activityItem(a)).join('');
+}
+
+async function renderHistory() {
+  const { data } = await sb.from('activity_log').select('*').eq('family_id', state.family.id).order('created_at', { ascending: false }).limit(100);
+  const el = document.getElementById('history-list');
+  if (!data?.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">📋</div>Henüz geçmiş yok</div>'; return; }
+  el.innerHTML = data.map(a => activityItem(a)).join('');
+}
+
+function activityItem(a) {
+  const car = state.cars.find(c => c.id === a.car_id);
+  const color = car?.color || '#888';
+  const time = new Date(a.created_at).toLocaleString('tr-TR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
+  return `<div class="activity-item">
+    <div class="act-dot" style="background:${color}"></div>
+    <div class="act-info">
+      <div class="act-main">${a.user_name} — ${a.car_name}</div>
+      <div class="act-time">${time}</div>
+    </div>
+    <div class="act-badge ${a.action === 'aldı' ? 'took' : 'returned'}">${a.action === 'aldı' ? 'Aldı' : 'Bıraktı'}</div>
+  </div>`;
+}
+
+// --- YAKIT ---
+async function renderFuel() {
+  const { data } = await sb.from('fuel_logs').select('*').eq('family_id', state.family.id).order('created_at', { ascending: false });
+  const totals = {};
+  state.cars.forEach(c => totals[c.name] = 0);
+  (data || []).forEach(f => { totals[f.car_name] = (totals[f.car_name] || 0) + f.amount; });
+  document.getElementById('fuel-totals').innerHTML = state.cars.map(c => `
+    <div class="fuel-total-card">
+      <div class="fuel-total-label">${c.name}</div>
+      <div class="fuel-total-amount" style="color:${c.color}">₺${(totals[c.name]||0).toLocaleString('tr-TR')}</div>
+    </div>`).join('');
+  const el = document.getElementById('fuel-list');
+  if (!data?.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">⛽</div>Henüz yakıt kaydı yok</div>'; return; }
+  el.innerHTML = data.map(f => {
+    const car = state.cars.find(c => c.name === f.car_name);
+    return `<div class="fuel-item">
+      <div class="fuel-dot" style="background:${car?.color||'#888'}"></div>
+      <div class="fuel-info">
+        <div class="fuel-car">${f.car_name}</div>
+        <div class="fuel-detail">${f.user_name} · ${f.log_date}</div>
+      </div>
+      <div class="fuel-amount">₺${f.amount.toLocaleString('tr-TR')}</div>
+    </div>`;
+  }).join('');
+}
+
+function openFuelModal() {
+  const today = new Date().toISOString().split('T')[0];
+  const m = document.getElementById('modal-container');
+  m.innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+      <div class="modal">
+        <div class="modal-title">Yakıt Ekle</div>
+        <div class="form-group">
+          <label class="form-label">Araç</label>
+          <select class="select-input" id="fuel-car">${state.cars.map(c => `<option value="${c.name}">${c.name}</option>`).join('')}</select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tutar (₺)</label>
+          <input type="number" class="form-input" id="fuel-amount" placeholder="0" min="0">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tarih</label>
+          <input type="date" class="form-input" id="fuel-date" value="${today}">
+        </div>
+        <button class="btn-primary" onclick="addFuel()">Kaydet</button>
+        <div style="height:8px"></div>
+        <button class="btn-cancel" onclick="closeModal()">İptal</button>
+      </div>
+    </div>`;
+}
+
+async function addFuel() {
+  const car_name = document.getElementById('fuel-car').value;
+  const amount = parseFloat(document.getElementById('fuel-amount').value) || 0;
+  const date = document.getElementById('fuel-date').value;
+  if (!amount) { toast('Tutar giriniz!'); return; }
+  const dateFormatted = new Date(date).toLocaleDateString('tr-TR');
+  await sb.from('fuel_logs').insert({ family_id: state.family.id, car_name, user_name: state.currentUser, amount, log_date: dateFormatted });
+  closeModal(); toast('Yakıt kaydedildi ⛽');
+  renderFuel();
+}
+
+// --- SEKMELER ---
+function switchTab(tab, el) {
+  ['home','history','fuel'].forEach(t => document.getElementById('tab-'+t).style.display = t===tab?'block':'none');
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  if (tab === 'history') renderHistory();
+  if (tab === 'fuel') renderFuel();
+}
+
+// Otomatik yenileme her 30 saniyede
+setInterval(async () => {
+  if (state.family && state.currentUser) await refreshCars();
+}, 30000);
+</script>
+</body>
+</html>
+HTMLEOF
+echo "Done"
+Output
+
+Done
+
+Presented file
